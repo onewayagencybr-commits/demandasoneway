@@ -1464,7 +1464,7 @@ function agendaAreaFilter(){return isDesign()?'arte':isVideoUser()?'video':null}
 function canAccessArea(area){return allowedAreaKeys().includes(area)}
 function canAccessGeneral(){return isAdmin()||userAccess()==='status'}
 const DEMAND_ASSIGNEES=['Gabriel','João','Tiago','Matheus','Fernando','Lucas'];
-const DEFAULT_COLLABORATORS=[{name:'Gabriel'},{name:'João',area:'arte',login:'design'},{name:'Tiago',area:'video',login:'video'},{name:'Matheus',area:'video',login:'video'},{name:'Fernando'},{name:'Lucas'}];
+const DEFAULT_COLLABORATORS=[{name:'Gabriel'},{name:'João',area:'arte',login:'design'},{name:'Tiago'},{name:'Matheus',area:'video',login:'video'},{name:'Fernando'},{name:'Lucas'}];
 function collaboratorList(){const list=typeof state!=='undefined'&&Array.isArray(state?.collaborators)?state.collaborators:DEFAULT_COLLABORATORS;return list.filter(c=>c&&String(c.name||'').trim())}
 function loginCollaboratorNames(login){return collaboratorList().filter(c=>c.login===login).map(c=>c.name)}
 function owJoinNames(list){const items=(list||[]).filter(Boolean);if(items.length<2)return items[0]||'';return items.slice(0,-1).join(', ')+' e '+items[items.length-1]}
@@ -1482,11 +1482,20 @@ function ensureCollaborators(){
  let changed=false;
  if(!Array.isArray(state.collaborators)){
   state.collaborators=DEFAULT_COLLABORATORS.map((c,i)=>({id:'colab-'+(i+1),name:c.name,role:'',area:c.area||'',login:c.login||'',phone:'',email:'',createdAt:stamp}));
-  for(const list of [state.demands,state.deletedDemands])for(const d of list||[])if(d&&d.assignee==='Pedro')d.assignee='Tiago';
+  for(const list of [state.demands,state.deletedDemands])for(const d of list||[])if(d&&d.assignee==='Pedro')d.assignee='Matheus';
   changed=true;
  }
- if(!state.collaborators.some(c=>String(c?.name||'').trim()==='Matheus')){
-  state.collaborators.push({id:'colab-matheus',name:'Matheus',role:'',area:'video',login:'video',phone:'',email:'',createdAt:stamp});
+ let matheus=state.collaborators.find(c=>String(c?.name||'').trim()==='Matheus');
+ if(!matheus){
+  matheus={id:'colab-matheus',name:'Matheus',role:'',area:'video',login:'video',phone:'',email:'',createdAt:stamp};
+  state.collaborators.push(matheus);
+  changed=true;
+ }
+ if(matheus.login!=='video'||matheus.area!=='video'){matheus.login='video';matheus.area='video';changed=true}
+ const tiago=state.collaborators.find(c=>String(c?.name||'').trim()==='Tiago');
+ if(tiago&&tiago.login==='video'){
+  tiago.login='';tiago.area='';
+  for(const list of [state.demands,state.deletedDemands])for(const d of list||[])if(d&&d.area==='video'&&d.assignee==='Tiago')d.assignee='Matheus';
   changed=true;
  }
  return changed;
