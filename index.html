@@ -1463,10 +1463,12 @@ function allowedAreaKeys(){if(isAdmin()||userAccess()==='status')return Object.k
 function agendaAreaFilter(){return isDesign()?'arte':isVideoUser()?'video':null}
 function canAccessArea(area){return allowedAreaKeys().includes(area)}
 function canAccessGeneral(){return isAdmin()||userAccess()==='status'}
-const DEMAND_ASSIGNEES=['Gabriel','João','Tiago','Fernando','Lucas'];
-const DEFAULT_COLLABORATORS=[{name:'Gabriel'},{name:'João',area:'arte',login:'design'},{name:'Tiago',area:'video',login:'video'},{name:'Fernando'},{name:'Lucas'}];
+const DEMAND_ASSIGNEES=['Gabriel','João','Tiago','Matheus','Fernando','Lucas'];
+const DEFAULT_COLLABORATORS=[{name:'Gabriel'},{name:'João',area:'arte',login:'design'},{name:'Tiago',area:'video',login:'video'},{name:'Matheus',area:'video',login:'video'},{name:'Fernando'},{name:'Lucas'}];
 function collaboratorList(){const list=typeof state!=='undefined'&&Array.isArray(state?.collaborators)?state.collaborators:DEFAULT_COLLABORATORS;return list.filter(c=>c&&String(c.name||'').trim())}
-function loginCollaborator(login){return collaboratorList().find(c=>c.login===login)?.name||''}
+function loginCollaboratorNames(login){return collaboratorList().filter(c=>c.login===login).map(c=>c.name)}
+function owJoinNames(list){const items=(list||[]).filter(Boolean);if(items.length<2)return items[0]||'';return items.slice(0,-1).join(', ')+' e '+items[items.length-1]}
+function loginCollaborator(login){return owJoinNames(loginCollaboratorNames(login))}
 function collaboratorSelectOptions(first){return '<option value="">'+esc(first)+'</option>'+DEMAND_ASSIGNEES.map(n=>'<option>'+esc(n)+'</option>').join('')}
 function syncCollaborators(){
  const names=collaboratorList().map(c=>String(c.name).trim());DEMAND_ASSIGNEES.splice(0,DEMAND_ASSIGNEES.length,...names);
@@ -1475,22 +1477,30 @@ function syncCollaborators(){
  return DEMAND_ASSIGNEES;
 }
 function ensureCollaborators(){
- if(typeof state==='undefined'||!state||Array.isArray(state.collaborators))return false;
+ if(typeof state==='undefined'||!state)return false;
  const stamp=new Date().toISOString();
- state.collaborators=DEFAULT_COLLABORATORS.map((c,i)=>({id:'colab-'+(i+1),name:c.name,role:'',area:c.area||'',login:c.login||'',phone:'',email:'',createdAt:stamp}));
- for(const list of [state.demands,state.deletedDemands])for(const d of list||[])if(d&&d.assignee==='Pedro')d.assignee='Tiago';
- return true;
+ let changed=false;
+ if(!Array.isArray(state.collaborators)){
+  state.collaborators=DEFAULT_COLLABORATORS.map((c,i)=>({id:'colab-'+(i+1),name:c.name,role:'',area:c.area||'',login:c.login||'',phone:'',email:'',createdAt:stamp}));
+  for(const list of [state.demands,state.deletedDemands])for(const d of list||[])if(d&&d.assignee==='Pedro')d.assignee='Tiago';
+  changed=true;
+ }
+ if(!state.collaborators.some(c=>String(c?.name||'').trim()==='Matheus')){
+  state.collaborators.push({id:'colab-matheus',name:'Matheus',role:'',area:'video',login:'video',phone:'',email:'',createdAt:stamp});
+  changed=true;
+ }
+ return changed;
 }
 let adminAssigneeFilter='all';
 function demandAssignee(d){return DEMAND_ASSIGNEES.includes(d?.assignee)?d.assignee:''}
-function canAccessDemand(d){if(!d||!canAccessArea(d.area))return false;if(isDesign()){const p=loginCollaborator('design');return d.area==='arte'&&!!p&&demandAssignee(d)===p}if(isVideoUser()){const p=loginCollaborator('video');return d.area==='video'&&!!p&&demandAssignee(d)===p}return true}
-function isDemandVisible(d){if(!canAccessDemand(d))return false;if(!isAdmin()||adminAssigneeFilter==='all')return true;const person=demandAssignee(d);if(adminAssigneeFilter==='others')return !(person&&(person===loginCollaborator('design')||person===loginCollaborator('video')));if(adminAssigneeFilter==='unassigned')return !person;return person===adminAssigneeFilter}
+function canAccessDemand(d){if(!d||!canAccessArea(d.area))return false;if(isDesign()){const names=loginCollaboratorNames('design');return d.area==='arte'&&names.length>0&&names.includes(demandAssignee(d))}if(isVideoUser()){const names=loginCollaboratorNames('video');return d.area==='video'&&names.length>0&&names.includes(demandAssignee(d))}return true}
+function isDemandVisible(d){if(!canAccessDemand(d))return false;if(!isAdmin()||adminAssigneeFilter==='all')return true;const person=demandAssignee(d);if(adminAssigneeFilter==='others')return !(person&&[...loginCollaboratorNames('design'),...loginCollaboratorNames('video')].includes(person));if(adminAssigneeFilter==='unassigned')return !person;return person===adminAssigneeFilter}
 function renderAssigneeToolbar(){
  const el=document.getElementById('owAssigneeToolbar');if(!el)return;
  if(!isAdmin()){el.innerHTML=isDesign()?'<span class="ow-assignee-current">Artes atribuídas a <b>'+esc(loginCollaborator('design')||'—')+'</b></span>':isVideoUser()?'<span class="ow-assignee-current">Vídeos atribuídos a <b>'+esc(loginCollaborator('video')||'—')+'</b></span>':'';el.classList.toggle('hidden',!(isDesign()||isVideoUser()));return}
  el.classList.remove('hidden');
  const options=[['others','Demais responsáveis + sem responsável'],['all','Todas as demandas'],['unassigned','Sem responsável'],...DEMAND_ASSIGNEES.map(person=>[person,person])];
- el.innerHTML='<label for="owAssigneeFilter">Mostrar demandas de</label><select id="owAssigneeFilter">'+options.map(([key,label])=>'<option value="'+esc(key)+'"'+(key===adminAssigneeFilter?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select><small>'+esc([loginCollaborator('design'),loginCollaborator('video')].filter(Boolean).join(' e ')||'Ninguém')+' têm suas próprias áreas de trabalho.</small>';
+ el.innerHTML='<label for="owAssigneeFilter">Mostrar demandas de</label><select id="owAssigneeFilter">'+options.map(([key,label])=>'<option value="'+esc(key)+'"'+(key===adminAssigneeFilter?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select><small>'+esc(owJoinNames([...loginCollaboratorNames('design'),...loginCollaboratorNames('video')])||'Ninguém')+' têm suas próprias áreas de trabalho.</small>';
  el.querySelector('select').onchange=e=>{adminAssigneeFilter=e.target.value;openClientId=null;openDemandId=null;renderStats();renderClients()}
 }
 let agendaAssigneeFilter='all';

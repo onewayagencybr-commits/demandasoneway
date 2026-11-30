@@ -113,5 +113,35 @@ test('primeira carga cria colaboradores e transfere as demandas do Pedro para o 
  assert.equal(ctx.state.deletedDemands[0].assignee,'Tiago');
  assert.equal(ctx.state.collaborators.find(c=>c.login==='video').name,'Tiago');
  assert.equal(api.ensureCollaborators(),false,'roda uma única vez');
- assert.equal(api.syncCollaborators().join(','),'Gabriel,João,Tiago,Fernando,Lucas');
+ assert.equal(api.syncCollaborators().join(','),'Gabriel,João,Tiago,Matheus,Fernando,Lucas');
+});
+test('Matheus entra como novo colaborador de vídeo e aparece na lista de responsáveis',()=>{
+ const ctx={document:{getElementById:()=>null},esc:x=>x,
+  state:{demands:[],deletedDemands:[],collaborators:[{id:'1',name:'Gabriel',login:''},{id:'2',name:'João',login:'design'},{id:'3',name:'Tiago',login:'video'}]}};
+ const api=vm.runInNewContext(functions+';({ensureCollaborators,syncCollaborators,DEMAND_ASSIGNEES})',ctx);
+ assert.equal(api.ensureCollaborators(),true,'precisa salvar: Matheus foi adicionado');
+ assert.ok(ctx.state.collaborators.some(c=>c.name==='Matheus'&&c.login==='video'),'Matheus entra vinculado ao login de Vídeos');
+ assert.equal(ctx.state.collaborators.find(c=>c.login==='video').name,'Tiago','Tiago continua sendo o primeiro vinculado ao login de Vídeos');
+ assert.equal(api.syncCollaborators().join(','),'Gabriel,João,Tiago,Matheus');
+ assert.equal(api.ensureCollaborators(),false,'não adiciona Matheus de novo numa segunda chamada');
+});
+test('Vídeos Login enxerga as demandas de Tiago e também as de Matheus',()=>{
+ const ctx={isAdmin:()=>false,isDesign:()=>false,isVideoUser:()=>true,canAccessArea:a=>a==='video',document:{getElementById:()=>null},esc:x=>x,
+  state:{collaborators:[{id:'1',name:'Tiago',login:'video'},{id:'2',name:'Matheus',login:'video'},{id:'3',name:'Fernando',login:''}]}};
+ const api=vm.runInNewContext(functions+';({canAccessDemand,loginCollaborator,loginCollaboratorNames})',ctx);
+ assert.equal(api.canAccessDemand({area:'video',assignee:'Tiago'}),true);
+ assert.equal(api.canAccessDemand({area:'video',assignee:'Matheus'}),true);
+ assert.equal(api.canAccessDemand({area:'video',assignee:'Fernando'}),false,'Fernando não está vinculado ao login de Vídeos');
+ assert.deepEqual(api.loginCollaboratorNames('video'),['Tiago','Matheus']);
+ assert.equal(api.loginCollaborator('video'),'Tiago e Matheus');
+});
+test('Administrador pode filtrar as demandas de Matheus separadamente de Tiago',()=>{
+ const videoFixtures=[{area:'video',assignee:'Tiago',id:'v-tiago'},{area:'video',assignee:'Matheus',id:'v-matheus'},{area:'video',assignee:'Fernando',id:'v-fernando'}];
+ const ctx={isAdmin:()=>true,isDesign:()=>false,isVideoUser:()=>false,canAccessArea:()=>true,document:{getElementById:()=>null},esc:x=>x,
+  state:{collaborators:[{id:'1',name:'Tiago',login:'video'},{id:'2',name:'Matheus',login:'video'},{id:'3',name:'Fernando',login:''}]}};
+ const api=vm.runInNewContext(functions+';({isDemandVisible,setFilter(x){adminAssigneeFilter=x}})',ctx);
+ api.setFilter('Matheus');
+ assert.equal(ids(videoFixtures.filter(api.isDemandVisible)),'v-matheus');
+ api.setFilter('others');
+ assert.equal(ids(videoFixtures.filter(api.isDemandVisible)),'v-fernando','Tiago e Matheus saem de "outros" por já terem login próprio');
 });
